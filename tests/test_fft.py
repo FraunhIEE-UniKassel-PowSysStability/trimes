@@ -80,7 +80,8 @@ class TestRfftAndPhase:
 class TestPSD:
     def test_parseval(self, signal):
         psd = fft.power_spectral_density(signal, window=None, detrend="constant")
-        variance = np.trapezoid(psd["u_a"].to_numpy(), psd.index.to_numpy())
+        trapezoid = getattr(np, "trapezoid", getattr(np, "trapz", None))  # numpy < 2
+        variance = trapezoid(psd["u_a"].to_numpy(), psd.index.to_numpy())
         expected = signal["u_a"].to_numpy().var()
         assert variance == pytest.approx(expected, rel=1e-6)
 

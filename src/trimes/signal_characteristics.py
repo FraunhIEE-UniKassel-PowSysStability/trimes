@@ -91,6 +91,9 @@ __all__ = [
     "characteristics_table",
 ]
 
+# numpy renamed np.trapz -> np.trapezoid in 2.0; support both (numpy >= 1.24).
+_trapezoid = getattr(np, "trapezoid", getattr(np, "trapz", None))
+
 _PHASES = ("a", "b", "c")
 #: Column order of :func:`trimes.transforms.abc_2_symmetrical_components`.
 _ZERO, _POSITIVE, _NEGATIVE = 0, 1, 2
@@ -1116,8 +1119,8 @@ def _noise_fraction(
         mask &= np.abs(frequencies - centre) > band
     if np.isfinite(tone_hz):
         mask &= np.abs(frequencies - tone_hz) > band
-    broadband = float(np.trapezoid(np.where(mask, power, 0.0), frequencies))
-    total = float(np.trapezoid(power, frequencies))
+    broadband = float(_trapezoid(np.where(mask, power, 0.0), frequencies))
+    total = float(_trapezoid(power, frequencies))
     if total <= 0.0:
         return 0.0
     # both are variances, so the amplitude ratio is the square root

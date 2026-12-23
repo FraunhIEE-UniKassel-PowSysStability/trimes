@@ -10,7 +10,7 @@ pandas==2.1.0
 # extras (test / dsp / viz / control)
 scipy==1.11.4
 matplotlib==3.6.3
-scikit-learn==1.3.2
+scikit-learn==1.4.0
 control==0.10.0
 icecream==2.1.2
 pytest==7.0.0
