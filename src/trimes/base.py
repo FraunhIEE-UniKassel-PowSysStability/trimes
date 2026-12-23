@@ -40,6 +40,7 @@ __all__ = [
     "is_uniformly_sampled",
     "get_sampling_rate",
     "resample_uniform",
+    "split_at",
 ]
 
 
@@ -657,3 +658,65 @@ def resample_uniform(
 
     result = pd.DataFrame(out, index=pd.Index(t_new, name="time"), columns=frame.columns)
     return result.iloc[:, 0].rename(data.name) if isinstance(data, pd.Series) else result    
+
+
+def split_at(
+    ts: FrameOrSeries, times: ArrayLike, tolerance: float = 1e-9
+) -> list[FrameOrSeries]:
+    """Split ``ts`` at the instants of discontinuities, such as simulation events.
+
+    Simulators usually record two samples at the instant of an event: the value
+    just before and the value just after it. Resampling or interpolating across
+    such an instant mixes the two; splitting first keeps each segment smooth.
+    Segment ``i`` runs from ``times[i - 1]`` to ``times[i]`` (the first from the
+    start of ``ts``, the last to its end).
+
+    A sample counts as being at an instant if it lies within ``tolerance`` of it
+    (tools accumulate time steps differently, so the time stamps of the same
+    instant may differ in the last digits); its time stamp is then set to the
+    instant. Of several samples at an instant, the first ends the segment before
+    and the last starts the segment after. A single sample at an instant is taken
+    as the value after it and starts the next segment only.
+
+    Parameters
+    ----------
+    ts : pandas.Series or pandas.DataFrame
+        Time series with a numeric, non-decreasing index.
+    times : array_like
+        Instants to split at; sorted and de-duplicated internally.
+    tolerance : float, default 1e-9
+        Largest distance of a time stamp from an instant to count as at it.
+
+    Returns
+    -------
+    list of pandas.Series or pandas.DataFrame
+        ``len(unique(times)) + 1`` segments, each with unique time stamps. Segments
+        without samples are empty.
+
+    Examples
+    --------
+    >>> s = pd.Series(
+    ...     [1.0, 1.0, 0.5, 0.6, 0.6, 1.0], index=[0.0, 1.0, 1.0, 1.5, 2.0, 2.0]
+    ... )
+    >>> [list(seg.index) for seg in split_at(s, [1.0, 2.0])]
+    [[0.0, 1.0], [1.0, 1.5, 2.0], [2.0]]
+    """
+    instants = np.unique(np.asarray(times, dtype=float))
+    t = ts.index.to_numpy(dtype=float)
+    bounds = np.concatenate(([-np.inf], instants, [np.inf]))
+    segments = []
+    for lo, hi in zip(bounds[:-1], bounds[1:]):
+        at_lo = np.flatnonzero(np.abs(t - lo) <= tolerance)
+        at_hi = np.flatnonzero(np.abs(t - hi) <= tolerance)
+        inside = np.flatnonzero((t > lo + tolerance) & (t < hi - tolerance))
+        first = at_lo[-1:]  # the value after the instant at the start
+        # the value before the instant at the end (a single sample is the one after)
+        last = at_hi[:1] if at_hi.size > 1 else at_hi[:0]
+        rows = np.concatenate((first, inside, last))
+        segment = ts.iloc[rows].copy()
+        segment.index = np.concatenate(
+            ([lo] * first.size, t[inside], [hi] * last.size)
+        )
+        segment.index.name = ts.index.name
+        segments.append(segment)
+    return segments

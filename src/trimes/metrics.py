@@ -23,6 +23,8 @@ __all__ = [
     "integral_squared_error",
     "rmse",
     "max_abs_error",
+    "mean_error",
+    "mean_abs_error",
     "get_cosine_similarity",
     "get_cosine_similarity_matrix",
     "get_cosine_similarity_matrix_as_df",
@@ -238,6 +240,55 @@ def max_abs_error(
     float or numpy.ndarray
     """
     per_column = np.max(np.abs(_error(y_true, y_pred)), axis=0)
+    return _handle_sklearn_multioutput(multioutput, per_column)
+
+
+def mean_error(
+    y_true: ArrayLike,
+    y_pred: ArrayLike,
+    sample_weight: ArrayLike | None = None,
+    multioutput: str | ArrayLike = "uniform_average",
+) -> float | ArrayLike:
+    """Mean of the signed error ``y_pred - y_true``.
+
+    An sklearn-style metric like :func:`rmse`; with the time step as
+    ``sample_weight`` it is the time average. Together with
+    :func:`mean_abs_error` and :func:`max_abs_error` it is one of the error
+    measures used to validate simulation models against measurements or other
+    simulations, where a systematic offset shows in the mean error but not in
+    the absolute measures.
+
+    Parameters
+    ----------
+    y_true, y_pred : array_like
+        True and predicted values, shape ``(n,)`` or ``(n, n_columns)``.
+    sample_weight : array_like, optional
+        Per-sample weights, shape ``(n,)``.
+    multioutput : {'uniform_average', 'raw_values'} or array_like, default 'uniform_average'
+        Column aggregation, following the sklearn convention.
+
+    Returns
+    -------
+    float or numpy.ndarray
+    """
+    per_column = np.average(_error(y_true, y_pred), axis=0, weights=sample_weight)
+    return _handle_sklearn_multioutput(multioutput, per_column)
+
+
+def mean_abs_error(
+    y_true: ArrayLike,
+    y_pred: ArrayLike,
+    sample_weight: ArrayLike | None = None,
+    multioutput: str | ArrayLike = "uniform_average",
+) -> float | ArrayLike:
+    """Mean of the absolute error ``|y_pred - y_true|``, without scikit-learn.
+
+    An sklearn-style metric with the signature of
+    :func:`sklearn.metrics.mean_absolute_error`; see :func:`mean_error`.
+    """
+    per_column = np.average(
+        np.abs(_error(y_true, y_pred)), axis=0, weights=sample_weight
+    )
     return _handle_sklearn_multioutput(multioutput, per_column)
 
 

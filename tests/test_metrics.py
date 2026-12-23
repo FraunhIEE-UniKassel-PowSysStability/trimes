@@ -155,3 +155,41 @@ class TestRmseAndMaxAbsError:
         assert metrics.get_metric_time_series(
             ts, ref, metrics.max_abs_error
         ) == pytest.approx(2.0)
+
+
+class TestValidationErrors:
+    def test_mean_error_keeps_the_sign(self):
+        y_true = np.zeros(4)
+        y_pred = np.array([1.0, -1.0, 2.0, 2.0])
+        assert metrics.mean_error(y_true, y_pred) == pytest.approx(1.0)
+        assert metrics.mean_abs_error(y_true, y_pred) == pytest.approx(1.5)
+
+    def test_weights_and_multioutput(self):
+        y_true = np.zeros(3)
+        y_pred = np.array([[1.0, -2.0], [1.0, -2.0], [4.0, 0.0]])
+        weight = np.array([1.0, 1.0, 0.0])
+        np.testing.assert_allclose(
+            metrics.mean_error(y_true, y_pred, weight, multioutput="raw_values"),
+            [1.0, -2.0],
+        )
+        np.testing.assert_allclose(
+            metrics.mean_abs_error(y_true, y_pred, weight, multioutput="raw_values"),
+            [1.0, 2.0],
+        )
+
+    def test_mean_abs_error_matches_sklearn(self):
+        from sklearn.metrics import mean_absolute_error
+
+        rng = np.random.default_rng(0)
+        y_true, y_pred, w = rng.normal(size=20), rng.normal(size=20), rng.random(20)
+        assert metrics.mean_abs_error(y_true, y_pred, w) == pytest.approx(
+            mean_absolute_error(y_true, y_pred, sample_weight=w)
+        )
+
+    def test_with_time_series(self):
+        ref = pd.Series([0.0, 0.0, 0.0], index=[0.0, 1.0, 3.0])
+        ts = pd.Series([1.0, 3.0, 0.0], index=[0.0, 1.0, 3.0])
+        # time steps 1 and 2 weight the first two samples (the last is dropped)
+        assert metrics.get_metric_time_series(
+            ts, ref, metrics.mean_error
+        ) == pytest.approx(7 / 3)

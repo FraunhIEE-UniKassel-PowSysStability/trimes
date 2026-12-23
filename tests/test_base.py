@@ -220,3 +220,38 @@ class TestResampleUniform:
         got = base.resample_uniform(df, sampling_rate=10.0)
         assert isinstance(got, pd.DataFrame)
         assert list(got.columns) == ["a"]
+
+
+class TestSplitAt:
+    def test_event_samples_end_and_start_segments(self):
+        s = pd.Series(
+            [1.0, 1.0, 0.5, 0.6, 0.6, 1.0, 1.0],
+            index=[0.0, 1.0, 1.0, 1.5, 2.0, 2.0, 3.0],
+        )
+        before, during, after = base.split_at(s, [2.0, 1.0])  # unsorted instants
+        assert list(before.index) == [0.0, 1.0] and list(before) == [1.0, 1.0]
+        assert list(during.index) == [1.0, 1.5, 2.0]
+        assert list(during) == [0.5, 0.6, 0.6]
+        assert list(after.index) == [2.0, 3.0] and list(after) == [1.0, 1.0]
+
+    def test_tolerance_snaps_time_stamps(self):
+        index = [0.0, 0.18 - 1e-12, 0.18 + 2e-12, 0.3]
+        s = pd.Series([0.0, 0.0, 1.0, 1.0], index=index)
+        before, after = base.split_at(s, [0.18])
+        assert list(before.index) == [0.0, 0.18] and list(after.index) == [0.18, 0.3]
+        assert list(after) == [1.0, 1.0]
+        # without snapping, 0.18 - 1e-12 is inside the first segment
+        assert len(base.split_at(s, [0.18], tolerance=1e-14)[0]) == 2
+
+    def test_single_sample_at_instant_is_the_value_after(self):
+        s = pd.Series([0.0, 5.0, 5.0], index=[0.0, 1.0, 2.0])
+        before, after = base.split_at(s, [1.0])
+        assert list(before.index) == [0.0] and list(after.index) == [1.0, 2.0]
+
+    def test_frames_and_empty_segments(self):
+        index = pd.Index([0.0, 1.0], name="time")
+        df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}, index=index)
+        segments = base.split_at(df, [-1.0, 5.0])
+        assert [len(seg) for seg in segments] == [0, 2, 0]
+        assert segments[1].index.name == "time"
+        assert list(segments[1].columns) == ["a", "b"]
